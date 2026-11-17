@@ -195,7 +195,7 @@ def Edmonds(stems, power = 1.7, matrix = None):
     return pairs
 
 
-def Hungarian(seq, stems, N, seps, minloop = 3, power = 1.7, matrix = None):
+def HungarianSym(seq, stems, N, seps, minloop = 3, power = 1.7, matrix = None):
 
     import numpy as np
     from scipy.optimize import linear_sum_assignment
@@ -218,4 +218,60 @@ def Hungarian(seq, stems, N, seps, minloop = 3, power = 1.7, matrix = None):
                 and sol[k] in sol and sol[sol[k]] == k and mat[k,sol[k]] != 0]
 
     return pairs
+
+
+def Hungarian(seq, stems, N, seps, minloop = 3, power = 1.7, matrix = None):
+    """Hungarian on the bipartite purine-vs-pyrimidine graph:
+    rows are purines (A/G), columns are pyrimidines (C/U),
+    so no symmetrization / mutuality check is needed and the
+    result is an exact maximum weight matching. Falls back to
+    Hungarian() if any candidate pair is not purine-pyrimidine"""
+
+    import numpy as np
+    from scipy.optimize import linear_sum_assignment
+
+    # candidate pairs (v < w) with their weights
+    if matrix is None:
+        weights = {}
+        for stem in stems:
+            for v,w in stem[0]:
+                weights[(min(v,w), max(v,w))] = stem[2]**power
+    else:
+        sym = np.maximum(matrix, matrix.T)
+        weights = {(v,w):sym[v,w]**power
+                   for v in range(N - 1)
+                   for w in range(v + 1, N)
+                   if sym[v,w] > 0}
+
+    if seq is None:
+        return HungarianSym(seq, stems, N, seps, minloop, power, matrix)
+
+    purines     = [i for i in range(N) if seq[i] in "AGR"]
+    pyrimidines = [i for i in range(N) if seq[i] in "CUTY"]
+    rowind = {v:i for i,v in enumerate(purines)}
+    colind = {w:j for j,w in enumerate(pyrimidines)}
+
+    # the graph is not purine-pyrimidine bipartite (e.g. GA/GG in bpweights)
+    if any(not ((v in rowind and w in colind) or (w in rowind and v in colind))
+           for v,w in weights):
+        return HungarianSym(seq, stems, N, seps, minloop, power, matrix)
+
+    mat = np.zeros((len(purines), len(pyrimidines)))
+    for (v,w),weight in weights.items():
+        if v in rowind:
+            mat[rowind[v], colind[w]] = -weight
+        else:
+            mat[rowind[w], colind[v]] = -weight
+
+    row_ind, col_ind = linear_sum_assignment(mat)
+
+    pairs = []
+    for i,j in zip(row_ind, col_ind):
+        if mat[i,j] == 0:
+            continue
+        k, l = sorted((purines[i], pyrimidines[j]))
+        if k < l - minloop or any(ch in seps for ch in seq[k+1:l]):
+            pairs.append((k,l))
+
+    return sorted(pairs)
     
