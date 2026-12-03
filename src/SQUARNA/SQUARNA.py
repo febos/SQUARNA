@@ -2,6 +2,7 @@ import os
 import sys
 import io
 import numpy as np
+import multiprocessing
 
 try:
     from SQRNdbnseq import RunSQRNdbnseq, ReactDict, ProcessReacts, SEPS, GAPS, VIENNA_AVAILABLE, MP_CONTEXT
@@ -606,6 +607,10 @@ def Predict(inputfile = None, fileformat = "unknown", inputseq = None,
             pr / priority : string
                 Comma-separated list of prioritized paramset names. Default: bppN,bppH1,bppH2. 
     """
+    # A spawn/forkserver worker is re-importing an unguarded __main__ script:
+    # do nothing here, so the worker can finish starting up
+    if getattr(multiprocessing.current_process(), "_inheriting", False):
+        return
 
     # resolve synonyms
     if i != None:
