@@ -20,17 +20,19 @@ As a Python function:
 
 	see https://github.com/febos/SQUARNA/blob/main/demo.ipynb
 	
-	In a Python script, call Predict() under the main guard,
-    otherwise the script will hang on macOS and Windows (and on
-    Linux with Python >= 3.14), as SQUARNA uses multiprocessing:
+	In a Python script, it is recommended to call Predict() under 
+    the main guard, as SQUARNA uses multiprocessing:
 
     import SQUARNA
 
     if __name__ == "__main__":
         SQUARNA.Predict(inputseq = "GGGAAACCCAGGGAAACCCA")
               
-    The guard is not needed in Jupyter notebooks or the interactive
-    Python shell, but it is required when running a script.
+    Without the guard the script still works, but on macOS and Windows
+    (and on Linux with Python >= 3.14) all the other top-level code of
+    the script is re-executed in every worker process. Use threads = 1
+    to avoid multiprocessing entirely. The guard is not needed in
+    Jupyter notebooks or the interactive Python shell.
 
 # Installation & Dependencies
 
