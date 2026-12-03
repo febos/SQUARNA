@@ -1119,7 +1119,7 @@ def SQRNdbnseq(seq, reacts = None, restraints = None, dbn = None,
             # Starting with a single empty structure
             cursize = len(curstemsets)
 
-            if mp: # multiprocessing version
+            if mp and threads > 1: # multiprocessing version
                 with MP_CONTEXT.Pool(threads) as pool:
 
                     # while list of intermediate stem lists is not empty

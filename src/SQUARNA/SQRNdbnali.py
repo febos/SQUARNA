@@ -2,6 +2,7 @@
 import numpy as np
 import io
 import sys
+from contextlib import nullcontext
 
 try:
     from SQRNdbnseq import DBNToPairs, PairsToDBN, UnAlign, ParseRestraints,\
@@ -218,7 +219,7 @@ def SQRNdbnali(objs, defrests = None, defreacts = None, defref = None,
     stemmatrix = np.zeros((len(objs[0][1]),len(objs[0][1])))
 
     # multiprocessing stuff
-    with MP_CONTEXT.Pool(threads) as pool:
+    with MP_CONTEXT.Pool(threads) if threads > 1 else nullcontext() as pool:
 
         inputs = [(obj[1],                           # Sequence
                    obj[2],                           # Reactivities
@@ -229,7 +230,7 @@ def SQRNdbnali(objs, defrests = None, defreacts = None, defref = None,
                    minbpscore, M, B) for obj in objs]
 
         # Sum up the stem scores over all sequences
-        for stems in pool.imap(mpYieldStems, inputs):
+        for stems in (pool.imap if pool else map)(mpYieldStems, inputs):
             for stem in stems:
                 for v,w in stem[0]:
                     stemmatrix[v, w] += stem[-1]
@@ -379,12 +380,12 @@ def RunSQRNdbnali(objs, defreacts, defrests, defref,
         if verbose:
             print(">Step 2, Individuals", file = sink)
         # Run stemmatrix-weighted single-sequence predictions
-        with MP_CONTEXT.Pool(threads) as pool:
+        with MP_CONTEXT.Pool(threads) if threads > 1 else nullcontext() as pool:
             inputs = [(obj, paramsetnames, paramsets, threads,
                        rankbydiff, rankby, hardrest, interchainonly,
                        toplim, outplim, conslim, reactformat,
                        verbose, smat, poollim, entropy, algos, M, B) for obj in objs]
-            for cons, output in pool.imap(mpRunSQRNdbnseq, inputs):
+            for cons, output in (pool.imap if pool else map)(mpRunSQRNdbnseq, inputs):
                 if verbose:
                     print(output, end = '', file = sink)
                 structs.append(cons) # Collect the derived consensus predictions

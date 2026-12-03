@@ -730,6 +730,8 @@ def Predict(inputfile = None, fileformat = "unknown", inputseq = None,
         threads = int(float(threads))
         threads = max(1, threads)
         threads = min(threads, os.cpu_count())
+        if threads == 1:
+            byseq = False
     except:
         raise ValueError("Inappropriate threads value (integer): {}"\
                          .format(threads))
