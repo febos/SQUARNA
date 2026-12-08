@@ -3,6 +3,7 @@ import sys
 import io
 import numpy as np
 import multiprocessing
+from contextlib import nullcontext
 
 try:
     from SQRNdbnseq import RunSQRNdbnseq, ReactDict, ProcessReacts, SEPS, GAPS, VIENNA_AVAILABLE, MP_CONTEXT
@@ -64,7 +65,10 @@ def ParseConfig(configfile):
                             k, v = kv.strip().split('=')
                             paramset[key][k] = float(v)
                     elif key == "algorithms":
-                        paramset[key] = set(val.split(','))
+                        paramset[key] = {x.strip().upper() for x in val.split(',') if x.strip()}
+                        if not paramset[key] or not paramset[key] <= {'E','G','H','N','I'}:
+                            raise ValueError('Inappropriate algorithms value in the config file {} '
+                                             '(comma-separated subset of E,G,H,N,I): {}'.format(configfile, val))
                     # all the other params are simply float values
                     else:
                         paramset[key] = float(val)
@@ -852,9 +856,11 @@ def Predict(inputfile = None, fileformat = "unknown", inputseq = None,
         paramsetnames500,  paramsets500  = ParseConfig(configfile500)
         paramsetnames1000, paramsets1000 = ParseConfig(configfile1000)
 
+    # All the paramsets that may be used (including autoconfig ones)
+    allsets = paramsets if configfileset else paramsets + paramsets500 + paramsets1000
+
     # Warn if BPPs are requested but ViennaRNA is not installed
     if not VIENNA_AVAILABLE:
-        allsets = paramsets if configfileset else paramsets + paramsets500 + paramsets1000
         if any(ps['bpp'] for ps in allsets):
             print("WARNING: ViennaRNA (RNA module) not found; "
                   "bpp will be treated as 0 for all paramsets. "
@@ -894,26 +900,30 @@ def Predict(inputfile = None, fileformat = "unknown", inputseq = None,
                     foundpatterns, rfam = SearchRfamG4RBP(inputs[0][1], HOME_DIR, write_to, rfam, g4, rbp)
                     if foundpatterns:
                         inputs[0][3] = foundpatterns
-            
-            for name, seq, reacts, restrs, ref in inputs:
-                # no autoconfig    
-                if configfileset:
-                    theparamsetnames, theparamsets = paramsetnames, paramsets
-                # apply autoconfig
-                else:
-                    theparamsetnames, theparamsets = paramsetnames, paramsets
-                    seqlen = sum(ch not in GAPS and ch not in SEPS for ch in seq)
-                    if seqlen >= 500:
-                        theparamsetnames, theparamsets = paramsetnames500, paramsets500
-                    if seqlen >= 1000:
-                        theparamsetnames, theparamsets = paramsetnames1000, paramsets1000
-                
-                RunSQRNdbnseq(name, seq, reacts, restrs, ref, theparamsetnames,
-                              theparamsets, threads, rankbydiff, rankby,
-                              hardrest, interchainonly, toplim, outplim,
-                              conslim, reactformat, evalonly, poollim, entropy = entropy,
-                              algos = algos, levellimit = levellimit, sink = write_to,
-                              priority = priority, rfam = rfam, M = M, B = B)
+
+            needpool = threads > 1 and ('G' in algos or
+                                        (not algos and any('G' in ps['algorithms'] for ps in allsets)))
+
+            with MP_CONTEXT.Pool(threads) if needpool else nullcontext() as pool:
+                for name, seq, reacts, restrs, ref in inputs:
+                    # no autoconfig    
+                    if configfileset:
+                        theparamsetnames, theparamsets = paramsetnames, paramsets
+                    # apply autoconfig
+                    else:
+                        theparamsetnames, theparamsets = paramsetnames, paramsets
+                        seqlen = sum(ch not in GAPS and ch not in SEPS for ch in seq)
+                        if seqlen >= 500:
+                            theparamsetnames, theparamsets = paramsetnames500, paramsets500
+                        if seqlen >= 1000:
+                            theparamsetnames, theparamsets = paramsetnames1000, paramsets1000
+                    
+                    RunSQRNdbnseq(name, seq, reacts, restrs, ref, theparamsetnames,
+                                  theparamsets, threads, rankbydiff, rankby,
+                                  hardrest, interchainonly, toplim, outplim,
+                                  conslim, reactformat, evalonly, poollim, entropy = entropy,
+                                  algos = algos, levellimit = levellimit, sink = write_to,
+                                  priority = priority, rfam = rfam, M = M, B = B, pool = pool)
         # Parallelizing over input sequences
         else:
             batchsize = threads*10
@@ -1121,6 +1131,10 @@ def Main():
                                  "-ff", "--ff", "-fileformat", "--fileformat",
                                  "-fl", "--fl", "-freqlim", "--freqlim",
                                  "-ll", "--ll", "-levlim", "--levlim",
+                                 "-levellim", "--levellim", "-levlimit", "--levlimit",
+                                 "-levellimit", "--levellimit",
+                                 "-freqlimit", "--freqlimit", "-frequencylim", "--frequencylim",
+                                 "-frequencylimit", "--frequencylimit",
                                  "-tl", "--tl", "-toplim", "--toplim",
                                  "-ol", "--ol", "-outplim", "--outplim",
                                  "-cl", "--cl", "-conslim", "--conslim",
@@ -1275,10 +1289,10 @@ def Main():
         elif arg.lower().startswith("b="):
             B = arg.split('=', 1)[1]
         else:
-            if len(args) == 1:
-                if os.path.exists(arg):
-                    inputfile = arg
-                elif sum(arg.lower().count(x) for x in (GAPS | set("acgut"))) > len(arg) / 2:
+            if inputfile is None and os.path.exists(arg):
+                inputfile = arg
+            elif len(args) == 1:
+                if sum(arg.lower().count(x) for x in (GAPS | set("acgut"))) > len(arg) / 2:
                     inputseq  = arg
                 else:
                     inputfile = arg

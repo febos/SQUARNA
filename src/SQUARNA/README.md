@@ -1,4 +1,4 @@
-# SQUARNA, version 3.3 [28.10.2026]
+# SQUARNA, version 3.3 [09.12.2026]
 
 [M.D. Serdakov, D.R. Bohdan, G.I. Nikolaev, J.M. Bujnicki, E.F. Baulin (2026) SQUARNA: stem maximization for accurate de novo RNA secondary structure prediction. bioRxiv. DOI: 10.64898/2026.06.30.735492](https://doi.org/10.64898/2026.06.30.735492)
 
@@ -266,7 +266,7 @@ by installing SQUARNA as shown here:
         By default, the algorithms are derived from the config file.
         If the algo parameter is specified, it will overwrite the
         algorithms listed in the config file.
-        The choice should be a subset of the four algorithms:
+        The choice should be a subset of the five algorithms:
         e - Edmonds algorithm [10.6028/jres.069B.013]
         g - Greedy SQUARNA algorithm [10.1101/2023.08.28.555103]
         h - Hungarian algorithm [10.1002/nav.3800020109]

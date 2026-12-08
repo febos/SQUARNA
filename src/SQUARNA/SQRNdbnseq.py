@@ -2,6 +2,7 @@
 import numpy as np
 import multiprocessing
 import sys
+from contextlib import nullcontext
 
 try:
     from SQRNalgos import Edmonds, Hungarian, Nussinov, ILM2
@@ -989,7 +990,7 @@ def SQRNdbnseq(seq, reacts = None, restraints = None, dbn = None,
                threads = 1, mp = True, stemmatrix = None, poollim = 100,
                entropy = False, algos = set(), levellimit = None,
                priority = set(),
-               M = 1.8, B = -0.6):##############
+               M = 1.8, B = -0.6, pool = None):##############
     """seq == sequence (possibly with gaps or any other non-ACGU symbols
     reacts == list of reactivities (values from 0 to 1)
     restraints == string in dbn format; _ and + symbols are forced to be unpaired
@@ -1119,8 +1120,9 @@ def SQRNdbnseq(seq, reacts = None, restraints = None, dbn = None,
             # Starting with a single empty structure
             cursize = len(curstemsets)
 
-            if mp and threads > 1: # multiprocessing version
-                with MP_CONTEXT.Pool(threads) as pool:
+            if pool is not None or (mp and threads > 1): # multiprocessing version
+                # reuse the caller's pool if given, otherwise create a local one
+                with nullcontext(pool) if pool is not None else MP_CONTEXT.Pool(threads) as gpool:
 
                     # while list of intermediate stem lists is not empty
                     while curstemsets:
@@ -1152,7 +1154,7 @@ def SQRNdbnseq(seq, reacts = None, restraints = None, dbn = None,
                                    ) for stems in curstemsets)
 
                         # new optimal stems based on the current stem list 
-                        for newstems, stems in pool.imap(mpOptimalStems, inputs):
+                        for newstems, stems in gpool.imap(mpOptimalStems, inputs):
 
                             # append new intermediate stem lists
                             if newstems:
@@ -1305,7 +1307,7 @@ def RunSQRNdbnseq(name, sequence, reactivities, restraints,
                   conslim, reactformat, evalonly, poollim = 100,
                   mp = True, sink = sys.stdout, stemmatrix = None,
                   entropy = False, algos = {'G',}, levellimit = None,
-                  priority = None, rfam = None, M = 1.8, B = -0.6):
+                  priority = None, rfam = None, M = 1.8, B = -0.6, pool = None):
     """Main-like function;
        sink param is standard system output by default,
        we need it to use the buffer in alignment-mode parallelizations"""
@@ -1364,7 +1366,7 @@ def RunSQRNdbnseq(name, sequence, reactivities, restraints,
                             paramsets, conslim, toplim, hardrest,
                             rankbydiff, rankby, interchainonly, threads, mp, stemmatrix,
                             poollim, algos = algos, levellimit = levellimit, priority = priority,
-                            M = M, B = B)###########
+                            M = M, B = B, pool = pool)###########
     
     # Unpack the results
     consensus, predicted_structures, consensus_metrics, topN_metrics = prediction
